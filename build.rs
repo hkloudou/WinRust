@@ -34,5 +34,6 @@ fn main() {
 fn pe_machine(p: &Path) -> Option<u16> {
     let b = fs::read(p).ok()?;
     let pe = u32::from_le_bytes(b.get(0x3c..0x40)?.try_into().ok()?) as usize;
-    (b.get(pe..pe + 4)? == b"PE\0\0").then(|| u16::from_le_bytes([*b.get(pe + 4)?, *b.get(pe + 5)?]))
+    let head = b.get(pe..pe.checked_add(6)?)?; // the signature, then Machine
+    head.starts_with(b"PE\0\0").then(|| u16::from_le_bytes([head[4], head[5]]))
 }
