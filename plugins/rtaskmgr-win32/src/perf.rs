@@ -330,13 +330,17 @@ fn processor_info() -> (u32, [u64; 3]) {
         return (1, [0; 3]);
     }
     let (mut sockets, mut cache) = (0u32, [0u64; 3]);
-    // SYSTEM_LOGICAL_PROCESSOR_INFORMATION на x64 — 32 байта: маска(8), тип(4)+выравнивание(4), union(16)
-    for e in buf.as_chunks::<32>().0 {
-        match u32::from_le_bytes([e[8], e[9], e[10], e[11]]) {
+    // SYSTEM_LOGICAL_PROCESSOR_INFORMATION: mask (pointer size), relationship (4, padded to pointer size), union (16):
+    // 32 bytes on x64, 24 on x86
+    const P: usize = size_of::<usize>();
+    const ENTRY: usize = 2 * P + 16;
+    for e in buf.as_chunks::<ENTRY>().0 {
+        match u32::from_le_bytes([e[P], e[P + 1], e[P + 2], e[P + 3]]) {
             3 => sockets += 1, // RelationProcessorPackage
             2 => {
                 // RelationCache: Level(1) Assoc(1) LineSize(2) Size(4) Type(4)
-                let (level, size) = (e[16], u32::from_le_bytes([e[20], e[21], e[22], e[23]]) as u64);
+                let u = 2 * P;
+                let (level, size) = (e[u], u32::from_le_bytes([e[u + 4], e[u + 5], e[u + 6], e[u + 7]]) as u64);
                 if (1..=3).contains(&level) {
                     cache[level as usize - 1] += size;
                 }
@@ -365,6 +369,11 @@ fn base_mhz() -> u32 {
     reg_dword(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz").unwrap_or(0)
 }
 
+#[cfg(target_arch = "x86")]
+use std::arch::x86::__cpuid as cpuid;
+#[cfg(target_arch = "x86_64")]
+use std::arch::x86_64::__cpuid as cpuid;
+
 pub fn static_info() -> SysInfo {
     let (sockets, cache) = processor_info();
     let class = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
@@ -380,7 +389,7 @@ pub fn static_info() -> SysInfo {
         l2: cache[1],
         l3: cache[2],
         // «Виртуализация включена»: прошивка разрешила её либо уже работает гипервизор (CPUID.1:ECX[31])
-        virt: unsafe { winapi::um::processthreadsapi::IsProcessorFeaturePresent(21) } != 0 || (std::arch::x86_64::__cpuid(1).ecx >> 31) & 1 == 1,
+        virt: unsafe { winapi::um::processthreadsapi::IsProcessorFeaturePresent(21) } != 0 || (cpuid(1).ecx >> 31) & 1 == 1,
         gpu_name: gpus.into_iter().next().unwrap_or_default(),
     }
 }

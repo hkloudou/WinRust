@@ -69,13 +69,15 @@ pub(crate) fn reg_str(key: &str, name: &str) -> Option<String> {
 
 include!(concat!(env!("OUT_DIR"), "/payload.rs")); // PAYLOAD: the exes listed in payload.txt, embedded by build.rs
 
-/// Update without rebuilding the launcher: an exe in `payload\` next to this one (or two levels up, the cargo
-/// target\release layout) wins over the embedded copy. Trust level = the launcher exe's own folder. Two levels up only from
-/// target\release: from C:\Program Files\WinRust it would be C:\payload, which any user may create.
+/// Update without rebuilding the launcher: an exe in `payload\` next to this one (or in the repository's, from the cargo
+/// target\release layout) wins over the embedded copy. Trust level = the launcher exe's own folder. Levels up only from
+/// cargo's output folder: from C:\Program Files\WinRust it would be C:\payload, which any user may create.
 pub(crate) fn disk_payload() -> Option<PathBuf> {
+    // where cargo puts this build, and the payload folder of its architecture seen from there (build.rs reads the same one)
+    let (out, repo) = if cfg!(target_arch = "x86") { (r"target\i686-pc-windows-msvc\release", r"..\..\..\payload\x86") } else { (r"target\release", r"..\..\payload") };
     let exe = env::current_exe().ok()?;
     let d = exe.parent()?;
-    [Some(d.join("payload")), d.ends_with(r"target\release").then(|| d.join(r"..\..\payload"))].into_iter().flatten().find(|p| p.is_dir())
+    [Some(d.join("payload")), d.ends_with(out).then(|| d.join(repo))].into_iter().flatten().find(|p| p.is_dir())
 }
 
 /// Unpacks the `need`ed bundled plugins, runs `f` on them, deletes them. The folder is under Program Files (admin-only writable),

@@ -187,7 +187,7 @@ pub unsafe fn restyle(h: HWND) {
     dark_title(h);
     dark_mode();
     // the window class was registered with the old background brush (shows while a pane resizes)
-    let old = SetClassLongPtrW(h, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().bg) as isize);
+    let old = winrust_common::win::set_class_long(h, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().bg) as isize);
     DeleteObject(old as HGDIOBJ);
     RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
 }
@@ -389,8 +389,8 @@ pub unsafe fn begin_rename(list: HWND, edit: HWND, item: usize, is_dir: bool, na
     EDIT_ROW.set(item as isize);
     EDIT_RECT.set(er);
     SendMessageW(edit, WM_SETFONT, list_fonts().0 as usize, 1);
-    let style = GetWindowLongPtrW(edit, GWL_STYLE);
-    SetWindowLongPtrW(edit, GWL_STYLE, style & !(WS_BORDER as isize));
+    let style = winrust_common::win::window_long(edit, GWL_STYLE);
+    winrust_common::win::set_window_long(edit, GWL_STYLE, style & !(WS_BORDER as isize));
     SetWindowPos(edit, ptr::null_mut(), er.left, er.top, er.right - er.left, er.bottom - er.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     redraw_row(list, item as isize);
 }

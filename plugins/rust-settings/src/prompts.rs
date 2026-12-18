@@ -24,7 +24,7 @@ pub(super) unsafe fn open_app_search(hwnd: HWND) {
         if ed.is_null() { return; }
         SendMessageW(ed, WM_SETFONT, font as usize, 0);
         SendMessageW(ed, EM_LIMITTEXT, 256, 0);
-        EDIT_PROC.store(SetWindowLongPtrW(ed, GWLP_WNDPROC, edit_proc as *const () as isize), std::sync::atomic::Ordering::Relaxed);
+        EDIT_PROC.store(winrust_common::win::set_window_long(ed, GWLP_WNDPROC, edit_proc as *const () as isize), std::sync::atomic::Ordering::Relaxed);
         SetFocus(ed);
     }
 }
@@ -93,7 +93,7 @@ pub(super) unsafe fn open_prompt(hwnd: HWND, pr: Prompt) {
         SendMessageW(ed, WM_SETFONT, font as usize, 0);
         SendMessageW(ed, EM_LIMITTEXT, limit, 0);
         SendMessageW(ed, EM_SETMARGINS, 3, (6 * dpi / 96 * 0x10001) as isize); // left and right
-        EDIT_PROC.store(SetWindowLongPtrW(ed, GWLP_WNDPROC, edit_proc as *const () as isize), std::sync::atomic::Ordering::Relaxed);
+        EDIT_PROC.store(winrust_common::win::set_window_long(ed, GWLP_WNDPROC, edit_proc as *const () as isize), std::sync::atomic::Ordering::Relaxed);
         SetFocus(ed);
         APP.with_borrow_mut(|a| (a.prompt, a.edit, a.msg) = (Some(pr), ed as isize, None));
         InvalidateRect(hwnd, null(), 0);

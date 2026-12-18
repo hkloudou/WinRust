@@ -796,11 +796,11 @@ unsafe fn show_tilted(hwnd: HWND) {
 /// Makes a window ready for `present`: layered (reset, so an earlier SetLayeredWindowAttributes does not block
 /// UpdateLayeredWindow), without DWM's blur, border or rounding.
 pub(crate) unsafe fn adopt(hwnd: HWND) {
-    let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    let ex = winrust_common::win::window_long(hwnd, GWL_EXSTYLE);
     let tagged = !GetPropW(hwnd, crate::wide("liquid").as_ptr()).is_null();
     if !tagged || ex & WS_EX_LAYERED as isize == 0 {
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+        winrust_common::win::set_window_long(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
+        winrust_common::win::set_window_long(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
         SetPropW(hwnd, crate::wide("liquid").as_ptr(), 1 as _);
         CACHE.with_borrow_mut(|c| {
             if let Some(e) = c.get_mut(&(hwnd as isize)) {
@@ -814,9 +814,9 @@ pub(crate) unsafe fn adopt(hwnd: HWND) {
 pub(crate) unsafe fn release(hwnd: HWND) {
     if !GetPropW(hwnd, crate::wide("liquid").as_ptr()).is_null() {
         RemovePropW(hwnd, crate::wide("liquid").as_ptr());
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+        let ex = winrust_common::win::window_long(hwnd, GWL_EXSTYLE);
+        winrust_common::win::set_window_long(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
+        winrust_common::win::set_window_long(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
         forget(hwnd);
     }
 }

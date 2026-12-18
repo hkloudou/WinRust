@@ -1,27 +1,39 @@
-# Builds and tests pushes to main and pull requests. Only pushes to main retain the installer artifact.
+# Builds and tests pushes to main and pull requests. Only pushes to main retain the installer artifacts.
 name: build
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    # The 32-bit build (i686, for 32-bit Windows 10) is new: until it has been green for a while it reports its failures
+    # without failing the run. Remove this line then.
+    continue-on-error: ${{ matrix.arch == 'x86' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Add the 32-bit target
+        if: matrix.arch == 'x86'
+        run: rustup target add i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
         with:
+          key: ${{ matrix.arch }}
           workspaces: |
             .
             plugins/rust-search
             plugins/chrome-rs
       - name: Build all (plugins, payload, installer)
-        run: powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1 -Arch ${{ matrix.arch }}
       - name: Clippy and tests
-        run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'
         with:
-          name: WinRust
-          path: target/release/plugin-launcher.exe
+          name: WinRust-${{ matrix.arch }}
+          path: target/${{ matrix.arch == 'x86' && 'i686-pc-windows-msvc/release' || 'release' }}/plugin-launcher.exe

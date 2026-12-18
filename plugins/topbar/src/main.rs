@@ -1394,7 +1394,7 @@ mod tests {
         };
 
         unsafe extern "system" fn app_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            if msg == WM_CLOSE && GetWindowLongPtrW(hwnd, GWLP_USERDATA) == 0 { return 0; } // the app vetoes close
+            if msg == WM_CLOSE && winrust_common::win::window_long(hwnd, GWLP_USERDATA) == 0 { return 0; } // the app vetoes close
             DefWindowProcW(hwnd, msg, wp, lp)
         }
 
@@ -1464,7 +1464,7 @@ mod tests {
 
             let hook = SetWinEventHook(0x8001, 0x8003, null_mut(), Some(win_event), GetCurrentProcessId(), GetCurrentThreadId(), 0);
             assert!(!hook.is_null());
-            SetWindowLongPtrW(pointed, GWLP_USERDATA, 1);
+            winrust_common::win::set_window_long(pointed, GWLP_USERDATA, 1);
             click_close();
             dispatch_close(pointed);
             assert_eq!(IsWindow(pointed), 0);

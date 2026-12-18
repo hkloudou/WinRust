@@ -23,6 +23,23 @@ the installer embeds them (`build.rs`) and does not compile with an empty payloa
 Every workspace exe lands in `target\release`. Close a running `plugin-launcher.exe` before rebuilding. The embedded exe list is
 `payload.txt`.
 
+### The 32-bit build
+
+`build-all.ps1`, `build-plugins.ps1` and `check.ps1` take `-Arch x86` (default `x64`, the host build as before). It needs
+`rustup target add i686-pc-windows-msvc` once.
+
+| | x64 | `-Arch x86` |
+|---|---|---|
+| cargo | no `--target` | `--target i686-pc-windows-msvc` |
+| exes | `target\release` | `target\i686-pc-windows-msvc\release` |
+| what the installer embeds | `payload\` | `payload\x86\` |
+| release files | `WinRust.exe`, `manifest.txt`, `manifest.sig` | `WinRust-x86.exe`, `manifest-x86.txt`, `manifest-x86.sig` |
+
+`build.rs` refuses a payload exe of the wrong architecture. The 32-bit build is for 32-bit Windows 10 only (see
+`docs/agents/gotchas.md`); its tests still run on 64-bit Windows. `dev-update.ps1`, `update-plugin.ps1` and `user-mode.ps1`
+work on the x64 build only. Code that depends on the pointer size (an OS struct read by offset, `std::arch`) must cover
+both: CI builds and tests both architectures.
+
 ## Tests
 
 - `cargo test --workspace` for the workspace, `cargo test` inside `plugins\rust-search` and `plugins\chrome-rs`.

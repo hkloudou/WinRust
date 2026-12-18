@@ -20,6 +20,9 @@ The registry code passes no `KEY_WOW64_64KEY` and paths name `System32`: on 64-b
 which stops a 32-bit build there and names the x64 one. A new program calls it first too. `ReShell` and `chrome-rs` do not use
 `winrust-common` and have no such check.
 
+For the same reason use `winrust_common::win::window_long` and its relatives, not `GetWindowLongPtrW` / `SetWindowLongPtrW` /
+`GetClassLongPtrW` / `SetClassLongPtrW`: user32 has those only on 64-bit Windows, and the x64 build would not notice.
+
 ## The installer cannot run its own tests
 
 `plugin-launcher.exe` has `test = false`: its manifest demands admin, so a test exe could not start from a normal shell. Testable

@@ -24,6 +24,7 @@ Use it with `#[macro_use] extern crate winrust_common;` at the crate root.
 | `mft.rs`, `mft_runs.rs` | NTFS MFT reader and data-run decoding (rust-search, wiztree, rs-du) |
 | `search.rs`, `content.rs`, `extract.rs` | client of the rust-search pipe, search inside files, text extraction |
 | `launch.rs`, `settings.rs`, `power.rs`, `desktop.rs`, `fg.rs`, `place.rs` | shell-less versions of what Explorer normally does |
+| `win.rs` | `window_long` / `set_window_long` / `class_long` / `set_class_long`: use these, not `GetWindowLongPtrW` and its relatives, which a 32-bit build does not have |
 | `window_list.rs`, `bar_displays.rs` | which windows and displays the bar and Alt+Tab use (pure rules) |
 | `files.rs`, `wallpaper.rs` | file-manager commands subset, the desktop wallpaper bitmap |
 | `mods.rs` | `.txt` mods (see `mods/README.md`) |

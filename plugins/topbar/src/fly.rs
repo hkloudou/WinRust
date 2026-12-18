@@ -896,7 +896,7 @@ fn open_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>) {
         if hw.is_null() { return; }
         if quiet {
             // nothing of it is on screen: the pointer and its wheel go to what is under it
-            SetWindowLongPtrW(hw, GWL_EXSTYLE, GetWindowLongPtrW(hw, GWL_EXSTYLE) | (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize);
+            winrust_common::win::set_window_long(hw, GWL_EXSTYLE, winrust_common::win::window_long(hw, GWL_EXSTYLE) | (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize);
         }
         if glass {
             crate::mac_glass(hw); // also tells Windows not to round the window: the glass has its own corners

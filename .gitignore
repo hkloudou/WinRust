@@ -2,6 +2,7 @@ target/
 /share
 /ripgrep
 /payload/*.exe
+/payload/x86/
 *.log
 .claude/
 CLAUDE.md

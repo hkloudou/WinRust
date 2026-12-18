@@ -8,12 +8,15 @@
 use crate::*;
 mod manifest;
 mod swap;
-use manifest::{VersionAction, marker_outdated, sha256_hex, ver, version_action, verify};
+use manifest::{VersionAction, asset_name, marker_outdated, sha256_hex, ver, version_action, verify};
 use swap::swap_all;
 
 /// The owner's ed25519 public key (`winrust-sign keygen`). The private half never enters the repository.
 const KEY: &str = include_str!("../../update-key.pub");
 pub(crate) const BASE: &str = "https://github.com/Lemxy/WinRust/releases";
+/// What this build's release files carry in their names (manifest.rs): a 32-bit install must never fetch the x64 exes, which
+/// do not start on 32-bit Windows. A release without the 32-bit files has no `manifest-x86.txt`, and nothing is updated.
+const ARCH: &str = if cfg!(target_arch = "x86") { "-x86" } else { "" };
 const TASK: &str = "WinRust-update";
 /// The "Installed apps" entry: WinRust can be removed from Windows Settings even when the downloaded exe is gone (#178).
 const ARP: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinRust";
@@ -163,8 +166,8 @@ pub(crate) fn look_for_update() -> Option<String> {
     fs::create_dir_all(&work).ok()?;
     let r = (|| {
         let (mt, ms) = (work.join("manifest.txt"), work.join("manifest.sig"));
-        fetch(&format!("{BASE}/latest/download/manifest.txt"), &mt).ok()?;
-        fetch(&format!("{BASE}/latest/download/manifest.sig"), &ms).ok()?;
+        fetch(&format!("{BASE}/latest/download/manifest{ARCH}.txt"), &mt).ok()?;
+        fetch(&format!("{BASE}/latest/download/manifest{ARCH}.sig"), &ms).ok()?;
         let m = verify(&fs::read(&mt).ok()?, &fs::read_to_string(&ms).ok()?, KEY).ok()?;
         (ver(&m.version)? > ver(current())?).then_some(m.version)
     })();
@@ -175,8 +178,8 @@ pub(crate) fn look_for_update() -> Option<String> {
 
 fn check(work: &Path) -> Result<String, String> {
     let (mt, ms) = (work.join("manifest.txt"), work.join("manifest.sig"));
-    fetch(&format!("{BASE}/latest/download/manifest.txt"), &mt)?;
-    fetch(&format!("{BASE}/latest/download/manifest.sig"), &ms)?;
+    fetch(&format!("{BASE}/latest/download/manifest{ARCH}.txt"), &mt)?;
+    fetch(&format!("{BASE}/latest/download/manifest{ARCH}.sig"), &ms)?;
     let text = fs::read(&mt).map_err(|e| e.to_string())?;
     let sig = fs::read_to_string(&ms).map_err(|e| e.to_string())?;
     let m = verify(&text, &sig, KEY)?;
@@ -203,8 +206,7 @@ fn check(work: &Path) -> Result<String, String> {
             continue; // not installed, or already this version
         }
         let tmp = work.join(name);
-        // GitHub turns spaces in asset names into dots
-        let got = fetch(&format!("{BASE}/download/{}/{}", m.version, name.replace(' ', ".")), &tmp).and_then(|_| {
+        let got = fetch(&format!("{BASE}/download/{}/{}", m.version, asset_name(name, ARCH)), &tmp).and_then(|_| {
             let b = fs::read(&tmp).map_err(|e| e.to_string())?;
             if sha256_hex(&b) == *sha { Ok(()) } else { Err(tf!("{name}: хеш не совпадает с манифестом", "{name}: hash does not match the manifest", ja: "{name}: ハッシュがマニフェストと一致しません", pt: "{name}: o hash não corresponde ao manifesto", zh: "{name}：哈希与清单不匹配", es: "{name}: el hash no coincide con el manifiesto", de: "{name}: Hash stimmt nicht mit dem Manifest überein", fr: "{name} : le hachage ne correspond pas au manifeste", tr: "{name}: hash değeri manifestoyla uyuşmuyor", tw: "{name}：雜湊值與資訊清單不符")) }
         });

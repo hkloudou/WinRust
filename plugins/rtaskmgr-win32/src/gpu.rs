@@ -164,24 +164,29 @@ pub fn adapters() -> Vec<Adapter> {
                 break;
             }
             i += 1;
-            // DXGI_ADAPTER_DESC1 (x64): Description[128] u16 @0, VendorId @256, DedicatedVideoMemory @272, SharedSystemMemory @288, LUID @296, Flags @304
+            // DXGI_ADAPTER_DESC1: Description[128] u16 @0, VendorId @256, then three SIZE_T from 272 (DedicatedVideoMemory,
+            // DedicatedSystemMemory, SharedSystemMemory), LUID, Flags: x64 has them at 272, 288, 296, 304; x86 at 272, 280, 284, 292
+            const P: usize = size_of::<usize>();
+            const SHARED: usize = 272 + 2 * P;
+            const LUID: usize = 272 + 3 * P;
             let mut d = [0u8; 312];
             let get_desc1: unsafe extern "system" fn(*mut c_void, *mut u8) -> i32 = vtbl(ad, 10);
             if get_desc1(ad, d.as_mut_ptr()) == 0 {
                 let w: Vec<u16> = d[..256].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
                 let name = String::from_utf16_lossy(&w);
-                let u64_at = |o: usize| u64::from_le_bytes(d[o..o + 8].try_into().unwrap());
-                let flags = u32::from_le_bytes([d[304], d[305], d[306], d[307]]);
+                let size_at = |o: usize| usize::from_le_bytes(d[o..o + P].try_into().unwrap()) as u64;
+                let u32_at = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap());
+                let flags = u32_at(LUID + 8);
                 // shortcut: one card can show up under several LUIDs (virtual displays); identical twin cards get merged too
-                let dup = out.iter().any(|a: &Adapter| a.name == name && a.dedicated == u64_at(272) && a.shared == u64_at(288));
+                let dup = out.iter().any(|a: &Adapter| a.name == name && a.dedicated == size_at(272) && a.shared == size_at(SHARED));
                 if flags & 2 == 0 && !dup && !name.to_lowercase().contains("basic render") {
                     out.push(Adapter {
                         location: locs.iter().find(|l| l.0.eq_ignore_ascii_case(&name)).map(|l| l.1.clone()).unwrap_or_default(),
                         dx: directx_level(ad),
-                        vendor: u32::from_le_bytes([d[256], d[257], d[258], d[259]]),
-                        luid: (u32::from_le_bytes([d[296], d[297], d[298], d[299]]), i32::from_le_bytes([d[300], d[301], d[302], d[303]])),
-                        dedicated: u64_at(272),
-                        shared: u64_at(288),
+                        vendor: u32_at(256),
+                        luid: (u32_at(LUID), u32_at(LUID + 4) as i32),
+                        dedicated: size_at(272),
+                        shared: size_at(SHARED),
                         name,
                     });
                 }
