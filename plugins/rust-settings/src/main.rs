@@ -504,6 +504,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if std::env::args().nth(1).as_deref() == Some("--nightlight") {
         return ext::night_helper(); // the colour filter's background process, see ext.rs
     }

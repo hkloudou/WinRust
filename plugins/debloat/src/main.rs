@@ -723,6 +723,7 @@ fn undo(g: Group) -> Result<(), String> {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     winrust_common::utf8_console();
     let args: Vec<String> = env::args().skip(1).collect();
     let group = match args.iter().find(|a| !a.starts_with("--")) {

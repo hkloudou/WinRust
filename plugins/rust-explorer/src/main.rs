@@ -2149,6 +2149,7 @@ fn focus_is_text_input(root: HWND) -> bool {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if env::args().nth(1).as_deref() == Some("--settings") {
         return winrust_common::settings::open_and_wait(&env::args().nth(2).unwrap_or_default());
     }

@@ -13,6 +13,13 @@ HKLM is real.
 - The installer itself runs elevated and may run as another administrator: `src/install/session.rs` finds the real user and writes
   their HKCU through `reg.exe` with the right hive (`i18n::reg::user_args`).
 
+## A 32-bit build is for 32-bit Windows only
+
+The registry code passes no `KEY_WOW64_64KEY` and paths name `System32`: on 64-bit Windows a 32-bit process would be sent to
+`WOW6432Node` and `SysWOW64` and change the wrong things. Every `main` therefore starts with `winrust_common::proc::require_native_arch()`,
+which stops a 32-bit build there and names the x64 one. A new program calls it first too. `ReShell` and `chrome-rs` do not use
+`winrust-common` and have no such check.
+
 ## The installer cannot run its own tests
 
 `plugin-launcher.exe` has `test = false`: its manifest demands admin, so a test exe could not start from a normal shell. Testable

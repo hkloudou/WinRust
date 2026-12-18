@@ -718,6 +718,7 @@ fn serve_log(drive: char) {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if winrust_common::extract::serve_filter() {
         return;
     }
