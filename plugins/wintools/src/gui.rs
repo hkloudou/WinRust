@@ -87,8 +87,14 @@ pub fn window(class: &str, title: &str, width: i32, height: i32, proc: Proc, sty
         let p = winrust_common::place::centered(px(width), px(height));
         let h = CreateWindowExW(ex, class.as_ptr(), w(title).as_ptr(), style, p.x, p.y, p.w, p.h, null_mut(), null_mut(), wc.hInstance, null());
         assert!(!h.is_null(), "window was not created");
+        apply_icon(h);
         h
     }
+}
+
+/// The tool's icon in the current style (at creation and on a style change).
+pub fn apply_icon(h: HWND) {
+    winrust_common::icons::apply(h, ICON.load(std::sync::atomic::Ordering::Relaxed) as u16);
 }
 
 /// Shows the window and pumps messages. `keys`: (Ctrl held, virtual key, command id) sent to the window as WM_COMMAND.
@@ -244,7 +250,7 @@ fn file_dialog(owner: HWND, save: bool, initial: &str, filter: &str) -> Option<s
 }
 
 pub fn open_file(owner: HWND, filter: &str) -> Option<std::path::PathBuf> {
-    file_dialog(owner, false, "", filter)
+    winrust_picker::choose(owner, filter, || file_dialog(owner, false, "", filter))
 }
 
 pub fn save_file(owner: HWND, initial: &str, filter: &str) -> Option<std::path::PathBuf> {

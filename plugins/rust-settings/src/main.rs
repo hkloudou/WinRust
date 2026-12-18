@@ -4,7 +4,8 @@
 // device, volume, mute, volume per app), Power & storage (battery, power plan, drives, disk cleanup), Network (adapters, Wi-Fi on every adapter:
 // radio, connect with a password or 802.1X user name/password, hidden networks, disconnect/forget on right click; mobile hotspot; VPN; proxy), Bluetooth (radio,
 // airplane mode, paired and nearby devices), Apps (installed programs, uninstall), Windows Update (check, install), Personalization, Right-click menu, About.
-// `page` is a name or an ms-settings: address; anything unknown opens the first page. Esc closes, Up/Down change the page.
+// Without `page` (or with a bare ms-settings:, Win+I) it opens the home grid of pages. `page` is a name or an ms-settings: address;
+// anything unknown opens the first page. Esc goes back to the grid and closes from it, Up/Down change the page.
 // A new resolution or refresh rate is temporary until confirmed: Enter keeps it, Esc or 15 s without a key goes back.
 // Safety: only documented Win32/WinRT calls (the one undocumented piece is the default-device switch of the sound panel, see audio.rs);
 // written are the HKCU values in `pages()`, the proxy values, the display mode and layout, the audio volume/mute/default device,
@@ -16,7 +17,9 @@
 // shortcut: night light is a colour filter of our own (a gamma ramp kept by a helper process), not Windows' schedule-driven one (an undocumented per-build blob).
 #[macro_use]
 extern crate winrust_common;
+mod glyphs;
 mod handlers;
+mod home;
 use handlers::*;
 mod audio;
 mod bt;
@@ -30,6 +33,8 @@ mod sys;
 mod wifi;
 mod wu;
 mod labels;
+mod live;
+mod look;
 mod rows;
 mod security;
 mod draw;
@@ -87,6 +92,12 @@ enum Row {
     Menu(menu::Entry),
     /// An optional Windows update (id, title, picked): its switch picks it for "Install selected".
     Optional(String, String, bool),
+    /// One row of the style gallery; like `Arrange`, every row draws its part of a two-row line of cards.
+    Styles(u8),
+    /// The colour circles, over two rows.
+    Swatches(u8),
+    /// One of the four slots of the wallpaper's picture, drawn like `Arrange`.
+    Preview(u8),
 }
 
 #[derive(Clone, Copy)]
@@ -119,7 +130,13 @@ enum Op {
     HotName, // asks for the hotspot's network name
     HotPass, // asks for the hotspot's password
     UiLang, // the language of every WinRust program
+    Look(u8), // a setting of the WinRust bar, see look.rs
     WinRustAutoUpdate, // turns WinRust's scheduled auto-update on/off
+    LiveScreen, // which display the video rows below act on
+    LiveVolume,
+    LiveSpeed,
+    LiveFit,
+    LivePause,
 }
 
 /// The languages the drop-down offers, in the order it shows them.
@@ -142,6 +159,12 @@ enum Cmd {
     InstallPicked,
     PickUpdate(String),
     Wallpaper,
+    /// A video from the Workshop: a click plays it.
+    Video(live::Video),
+    LiveOff,
+    /// Asks for a video of the user's own and plays it.
+    AddVideo,
+    ResetColors,
     DefaultApps,
     /// Defender's command line tool with these arguments.
     Defender(&'static [&'static str]),
@@ -164,6 +187,8 @@ struct Page {
 struct App {
     pages: Vec<Page>,
     page: usize,
+    home: bool,           // the grid of pages is on screen instead of `page`
+    focus: Option<usize>, // the tile picked with the arrow keys
     dpi: i32,
     fonts: [isize; 6], // see refresh_fonts
     mono: bool,        // the fonts are the monospace ones of the terminal/tiling styles
@@ -244,7 +269,6 @@ struct Theme {
     card: u32,
     sep: u32,
     hover: u32,
-    sel: u32,
     accent: u32,
     fg: u32,
     dim: u32,
@@ -269,11 +293,8 @@ const ICONS: [(&str, u32); 11] = [
     ("\u{E946}", rgb(142, 142, 147)),
 ];
 
-const SIDE: i32 = 248;
 const ROW_H: i32 = 52;
 const ROWS_TOP: i32 = 84;
-const NAV_TOP: i32 = 14;
-const NAV_H: i32 = 40;
 const COL_MAX: i32 = 760;
 
 /// Desktop pixels <-> device pixels of the arrangement picture.
@@ -296,13 +317,15 @@ impl Map {
 
 enum Act {
     Menu(String, bool),
-    Page(usize),
+    Home,
     Flip(&'static str, &'static str, u32),
     Do(Op),
     Pick(Op, usize), // open the list of values of the row at this index
     Volume(f32, audio::Src),
     Cmd(Cmd),
     Arr(i32, i32),
+    Gallery(i32, u8), // x and the gallery row
+    Swatch(i32),
     Wifi(wifi::Net),
     Adapter(String),
 }
@@ -321,6 +344,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         if msg == winrust_common::style::msg() {
             winrust_common::style::reload(); // the style changed in the topbar menu: repaint in it
             frame(hwnd);
+            winrust_common::icons::apply(hwnd, 1);
             InvalidateRect(hwnd, null(), 0);
             return 0;
         }
@@ -428,7 +452,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 0
             }
             WM_MOUSEWHEEL => {
-                clamp_scroll(hwnd, -((wp >> 16) as i16 as i32) / 120 * ROW_H);
+                let by = home::FX.with_borrow_mut(|f| f.wheel((wp >> 16) as i16));
+                APP.with_borrow_mut(|a| a.hover = None);
+                clamp_scroll(hwnd, by);
                 InvalidateRect(hwnd, null(), 0);
                 0
             }
@@ -443,7 +469,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 if page == BT_PAGE {
                     bt::refresh(ping);
                 }
-                if page != APPS_PAGE {
+                // not in the middle of a scroll: reading the rows would stall a frame
+                if page != APPS_PAGE && !APP.with_borrow(|a| a.home) && !home::FX.with_borrow(|f| f.moving()) {
                     refresh_page(hwnd); // the pages whose values change by themselves
                 }
                 SetTimer(hwnd, 2, 4000, None);
@@ -460,13 +487,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             WM_MOUSEMOVE => on_mousemove(hwnd, lp),
             WM_MOUSELEAVE => {
-                if APP.with_borrow_mut(|a| a.hover.take().is_some()) {
+                let back = home::FX.with_borrow_mut(|f| std::mem::take(&mut f.back_hover));
+                if APP.with_borrow_mut(|a| a.hover.take().is_some()) || back {
                     InvalidateRect(hwnd, null(), 0);
                 }
                 0
             }
             WM_LBUTTONUP => {
                 ReleaseCapture();
+                release_tile(hwnd, lp);
                 let dropped = APP.with_borrow_mut(|a| {
                     a.drag = None;
                     a.arr.take().map(|d| (d, a.layout.clone()))
@@ -519,7 +548,8 @@ fn main() {
         windows_sys::Win32::Graphics::GdiPlus::GdiplusStartup(&mut token, &input, null_mut()); // for the smooth rounded shapes
         SetProcessDPIAware();
         let dpi = GetDpiForSystem() as i32;
-        let start = std::env::args().nth(1).map_or(0, |a| page_for(&a));
+        let arg = std::env::args().nth(1).filter(|a| a != "ms-settings:");
+        let start = arg.as_deref().map_or(0, page_for);
         let (pg, lay) = (pages(), display::layout()); // read before the borrow: COM calls inside can run the window procedure
         APP.with_borrow_mut(|a| (a.pages, a.page, a.dpi, a.layout) = (pg, start, dpi, lay));
         refresh_fonts();
@@ -529,9 +559,14 @@ fn main() {
         let p = winrust_common::place::centered(940 * dpi / 96, 620 * dpi / 96);
         let hwnd = CreateWindowExW(0, class.as_ptr(), wide(t!("Параметры", "Settings", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tr: "Ayarlar", tw: "設定")).as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, null_mut(), null_mut(), inst, null());
         frame(hwnd);
+        winrust_common::icons::apply(hwnd, 1);
         MAIN.store(hwnd as isize, std::sync::atomic::Ordering::Relaxed);
         wifi::watch(hwnd);
-        goto(hwnd, start); // reads the page fresh and starts what it needs (a Wi-Fi scan, the Bluetooth lists)
+        if arg.is_some() {
+            goto(hwnd, start); // reads the page fresh and starts what it needs (a Wi-Fi scan, the Bluetooth lists)
+        } else {
+            APP.with_borrow_mut(|a| a.home = true);
+        }
         SetTimer(hwnd, 2, 4000, None);
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {

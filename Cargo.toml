@@ -1,6 +1,6 @@
 [package]
 name = "plugin-launcher"
-version = "0.8.5"
+version = "0.8.6"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -62,7 +62,9 @@ members = [
     "plugins/rtaskmgr-win32",
     "plugins/rs-du",
     "plugins/rust-explorer",
+    "plugins/rust-explorer/picker",
     "plugins/rs-shell",
+    "plugins/rs-wallpaper",
     "plugins/wiztree",
     "plugins/photoview",
     "plugins/debloat",
