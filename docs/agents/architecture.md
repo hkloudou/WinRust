@@ -43,6 +43,7 @@ parts of Windows. Each program is its own exe; none of them links to another. Th
 4. Updates: a SYSTEM scheduled task runs `WinRust.exe autoupdate`. It reads the signed manifest of the latest GitHub release,
    downloads only changed exes, and swaps each in by renaming the running one to `.old` (`src/update/`). The signing public key
    is `update-key.pub`. The 32-bit build reads its own files of the release (`manifest-x86.txt`, `WinRust-x86.exe`), never the x64 ones.
+   A build without the `self-update` feature has none of this.
 5. Programs find each other by path (`targets()` in `src/update/mod.rs` lists where each exe lives), by `winrust-common` helpers
    (`launch`, `settings`, `style`) and by the settings under `%ProgramData%\WinRust` and `%APPDATA%\WinRust`.
 6. Language and style are global: the language file is read by every program and a "style changed" window message makes them repaint.

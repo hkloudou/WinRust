@@ -3,6 +3,9 @@
 //! installed copy, checks each against the manifest and swaps it in. Nothing new is installed and no setting is changed:
 //! only files that are already in Program Files get replaced.
 //!
+//! All of it is the Cargo feature `self-update` (on by default). A build without it (`--no-default-features`) keeps the
+//! installer copy and the "Installed apps" entry, but registers no task and never asks GitHub for anything.
+//!
 //! A running exe cannot be overwritten but can be renamed: the old one becomes `<name>.exe.old` (deleted on the next run)
 //! and the new one is used from the program's next start (sign-in, reboot, or when rs-shell restarts it).
 use crate::*;
@@ -17,7 +20,14 @@ pub(crate) const BASE: &str = "https://github.com/Lemxy/WinRust/releases";
 /// What this build's release files carry in their names (manifest.rs): a 32-bit install must never fetch the x64 exes, which
 /// do not start on 32-bit Windows. A release without the 32-bit files has no `manifest-x86.txt`, and nothing is updated.
 const ARCH: &str = if cfg!(target_arch = "x86") { "-x86" } else { "" };
+/// False in a build without the `self-update` feature: nothing here goes online and no task is registered. A constant
+/// and not `#[cfg]`, so both builds compile the same code and neither has unused functions.
+const ENABLED: bool = cfg!(feature = "self-update");
 const TASK: &str = "WinRust-update";
+
+fn no_updates() -> String {
+    t!("в этой сборке нет автообновления", "this build has no automatic updates", ja: "このビルドには自動更新がありません", pt: "esta compilação não tem atualizações automáticas", zh: "此构建不含自动更新", cs: "toto sestavení nemá automatické aktualizace", es: "esta compilación no tiene actualizaciones automáticas", de: "dieser Build hat keine automatischen Updates", fr: "cette version n’a pas de mises à jour automatiques", tr: "bu derlemede otomatik güncelleme yok", tw: "此組建不含自動更新", ko: "이 빌드에는 자동 업데이트가 없습니다").into()
+}
 /// The "Installed apps" entry: WinRust can be removed from Windows Settings even when the downloaded exe is gone (#178).
 const ARP: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinRust";
 
@@ -71,6 +81,9 @@ fn sweep() {
 
 /// `autoupdate`: one check. Each file is on its own: a failed download leaves the others updated and itself as it was.
 pub(crate) fn autoupdate() -> Result<String, String> {
+    if !ENABLED {
+        return Ok(no_updates());
+    }
     if !autoupdate_enabled() {
         return Ok(t!("автообновление отключено", "autoupdate: disabled", ja: "自動更新: 無効", pt: "autoupdate: desativado", zh: "自动更新：已禁用").into());
     }
@@ -162,6 +175,9 @@ pub(crate) fn current() -> &'static str {
 
 /// Asks GitHub for the latest signed manifest (only to compare versions, nothing is installed); remembers a newer one in `NEWER`.
 pub(crate) fn look_for_update() -> Option<String> {
+    if !ENABLED {
+        return None;
+    }
     let work = env::temp_dir().join(format!("winrust-vercheck-{}", std::process::id()));
     fs::create_dir_all(&work).ok()?;
     let r = (|| {
@@ -240,6 +256,9 @@ pub(crate) fn autoupdate_enabled() -> bool {
 
 /// Turns automatic updates on or off: persists `AutoUpdate` in HKLM and enables or disables the scheduled task.
 pub(crate) fn set_autoupdate(on: bool) -> Result<String, String> {
+    if !ENABLED {
+        return if on { Err(no_updates()) } else { Ok(no_updates()) };
+    }
     run("reg", &["add", ARP, "/v", "AutoUpdate", "/t", "REG_DWORD", "/d", if on { "1" } else { "0" }, "/f"])?;
     if on {
         let _ = enable();
@@ -271,6 +290,10 @@ fn enable() -> Result<(), String> {
     let vals = [("DisplayName", "REG_SZ", "WinRust"), ("DisplayVersion", "REG_SZ", env!("CARGO_PKG_VERSION")), ("Publisher", "REG_SZ", "Lemxy"), ("DisplayIcon", "REG_SZ", &exe), ("UninstallString", "REG_SZ", &uninstall), ("NoModify", "REG_DWORD", "1"), ("NoRepair", "REG_DWORD", "1")];
     for (name, kind, data) in vals {
         soft(t!("нет записи в «Установленных приложениях»", "no entry in Installed apps", ja: "インストール済みアプリに登録されませんでした", pt: "sem entrada em Aplicativos instalados", zh: "未添加到“已安装的应用”", es: "no hay entrada en Aplicaciones instaladas", de: "kein Eintrag unter „Installierte Apps“", fr: "aucune entrée dans les applications installées", tr: "Yüklü uygulamalar listesinde kayıt yok", tw: "「已安裝的應用程式」中沒有項目"), run("reg", &["add", ARP, "/v", name, "/t", kind, "/d", data, "/f"]));
+    }
+    if !ENABLED {
+        let _ = crate::task::delete(TASK); // an earlier build with updates may have left its task
+        return Ok(());
     }
     if !autoupdate_enabled() {
         let _ = crate::task::set_enabled(TASK, false);

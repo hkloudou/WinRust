@@ -36,6 +36,13 @@ path = "src/install/put.rs"
 name = "explorer-folder-backups"
 path = "src/install/explorer/folder_backup.rs"
 
+[features]
+default = ["self-update"]
+# Automatic updates (src/update): the WinRust-update task, the look for a newer release when the window opens, `autoupdate`.
+# Without it the installer never goes online and registers no task:
+#   cargo build --release -p plugin-launcher --no-default-features     (scripts\build-all.ps1 -NoUpdate)
+self-update = []
+
 [dependencies]
 winrust-common = { path = "common" }
 ed25519-dalek = "2.1.1" # signed update manifests (src/update)

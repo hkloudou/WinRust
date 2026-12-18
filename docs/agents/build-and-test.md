@@ -23,6 +23,13 @@ the installer embeds them (`build.rs`) and does not compile with an empty payloa
 Every workspace exe lands in `target\release`. Close a running `plugin-launcher.exe` before rebuilding. The embedded exe list is
 `payload.txt`.
 
+### Without automatic updates
+
+`scripts\build-all.ps1 -NoUpdate` (`cargo build --release -p plugin-launcher --no-default-features`) builds the installer
+without the `self-update` feature: no `WinRust-update` task, no look for a newer release when the window opens, and
+`autoupdate` only says so. `check.ps1` covers the default build; the switch is one constant (`ENABLED` in `src/update/mod.rs`),
+so both builds compile the same code.
+
 ### The 32-bit build
 
 `build-all.ps1`, `build-plugins.ps1` and `check.ps1` take `-Arch x86` (default `x64`, the host build as before). It needs
