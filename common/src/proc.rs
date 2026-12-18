@@ -19,7 +19,7 @@ const PTR: usize = size_of::<usize>();
 const PEB_PARAMS: usize = if PTR == 8 { 0x20 } else { 0x10 };
 const PARAMS_CMDLINE: usize = if PTR == 8 { 0x70 } else { 0x40 };
 
-/// Stops a 32-bit build that was started on 64-bit Windows, before it changes anything: there its registry and System32
+/// Stops a 32-bit build that was started on 64-bit Windows (x64 or ARM64), before it changes anything: there its registry and System32
 /// access goes to the 32-bit views (WOW6432Node, SysWOW64) and it cannot read a 64-bit process, so an install would change
 /// the wrong keys. Says to take the x64 build (on stderr or the caller's console if there is one, else in a message box)
 /// and exits with 1. The x64 build has nothing to check. Call it first in `main`.
@@ -27,11 +27,29 @@ pub fn require_native_arch() {
     #[cfg(target_pointer_width = "32")]
     unsafe {
         use windows_sys::Win32::{
-            System::{Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE}, Threading::{GetCurrentProcess, IsWow64Process}},
+            Foundation::HANDLE,
+            System::{
+                Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE},
+                LibraryLoader::{GetModuleHandleW, GetProcAddress},
+                Threading::{GetCurrentProcess, IsWow64Process},
+            },
             UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
         };
-        let mut wow = 0;
-        if IsWow64Process(GetCurrentProcess(), &mut wow) == 0 || wow == 0 {
+        let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        // IsWow64Process says "no" for an x86 program on ARM64 Windows. IsWow64Process2 (Windows 10 1511) knows that case too:
+        // its process machine is 0 only for a native program. Found by name, so the exe still starts where it is missing.
+        let foreign = match GetProcAddress(GetModuleHandleW(w("kernel32.dll").as_ptr()), c"IsWow64Process2".as_ptr().cast()) {
+            Some(f) => {
+                let f = std::mem::transmute::<_, unsafe extern "system" fn(HANDLE, *mut u16, *mut u16) -> i32>(f);
+                let (mut process, mut native) = (0u16, 0u16);
+                f(GetCurrentProcess(), &mut process, &mut native) != 0 && process != 0
+            }
+            None => {
+                let mut wow = 0;
+                IsWow64Process(GetCurrentProcess(), &mut wow) != 0 && wow != 0
+            }
+        };
+        if !foreign {
             return;
         }
         let text = crate::t!(
@@ -60,7 +78,6 @@ pub fn require_native_arch() {
                 let _ = writeln!(f, "{text}");
             }
         } else {
-            let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
             MessageBoxW(null_mut(), w(text).as_ptr(), w("WinRust").as_ptr(), MB_ICONERROR);
         }
         std::process::exit(1);

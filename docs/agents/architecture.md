@@ -37,7 +37,8 @@ parts of Windows. Each program is its own exe; none of them links to another. Th
 1. `payload.txt` lists the exes. `build.rs` embeds them into the installer; `scripts\build-plugins.ps1` copies them to `payload\`
    (`payload\x86\` for the 32-bit build, see `docs/agents/build-and-test.md`).
 2. `install_plugin(i)` (in `src/install/mod.rs`) unpacks the needed exes into a temporary admin-only folder, runs the plugin's
-   install function, then deletes the folder. A `payload\` folder next to the installer overrides the embedded copies.
+   install function, then deletes the folder. A `payload\` folder next to the installer overrides the embedded copies
+   (`payload\x86\` for the 32-bit installer, so that it never takes the x64 exes).
 3. Every system change goes through the journal (`src/install/journal.rs`, format in `common/src/journal.rs`): the old value is
    written to `%ProgramFiles%\WinRust\journal\<plugin>.txt` first, and uninstall replays it. Failed first installs roll back at once.
 4. Updates: a SYSTEM scheduled task runs `WinRust.exe autoupdate`. It reads the signed manifest of the latest GitHub release,
