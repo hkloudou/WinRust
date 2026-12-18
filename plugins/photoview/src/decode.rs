@@ -1,7 +1,7 @@
 // Decodes any picture Windows has a codec for into top-down opaque BGRA, rotated by its EXIF orientation,
 // transparent pixels composited over `bg` (BGR).
 use windows::{
-    Win32::{Foundation::GENERIC_READ, Graphics::Imaging::*, System::Com::*},
+    Win32::{Foundation::{E_OUTOFMEMORY, GENERIC_READ}, Graphics::Imaging::*, System::Com::*},
     core::*,
 };
 
@@ -56,7 +56,11 @@ pub fn decode(path: &str, bg: [u8; 3]) -> Result<Img> {
         }
         let (mut w, mut h) = (0u32, 0u32);
         src.GetSize(&mut w, &mut h)?;
-        let mut bgra = vec![0u8; w as usize * h as usize * 4];
+        // a picture too big for the address space (easy in a 32-bit process) is an error, not a crash
+        let len = w.checked_mul(4).and_then(|row| (row as usize).checked_mul(h as usize)).ok_or(E_OUTOFMEMORY)?;
+        let mut bgra = Vec::new();
+        bgra.try_reserve_exact(len).map_err(|_| Error::from(E_OUTOFMEMORY))?;
+        bgra.resize(len, 0u8);
         src.CopyPixels(std::ptr::null(), w * 4, &mut bgra)?;
         for p in bgra.as_chunks_mut::<4>().0 {
             let inv = 255 - p[3] as u32; // premultiplied: result = colour + bg * (1 - alpha)
