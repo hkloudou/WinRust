@@ -11,7 +11,10 @@ $target = $a.Cargo
 # the installer embeds the plugin exes (build.rs), so it cannot compile with an empty payload\
 if (-not $Package -and -not (Test-Path "$root\$($a.Payload)\*.exe")) { & "$PSScriptRoot\build-plugins.ps1" -Arch $Arch; if ($LASTEXITCODE) { exit 1 } }
 
-$runs = if ($Package) { , @($root, @('-p', $Package)) } else {
+$runs = if ($Package) { , @($root, @('-p', $Package)) } elseif ($Arch -eq 'x86') {
+    # chrome-rs is not in the installer, and its JavaScript engine (rquickjs) ships no bindings for i686-pc-windows-msvc
+    @($root, @('--workspace')), @("$root\plugins\rust-search", @())
+} else {
     @($root, @('--workspace')), @("$root\plugins\rust-search", @()), @("$root\plugins\chrome-rs", @())
 }
 foreach ($r in $runs) {

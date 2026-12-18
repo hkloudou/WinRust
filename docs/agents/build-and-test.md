@@ -46,6 +46,8 @@ so both builds compile the same code.
 `docs/agents/gotchas.md`); its tests still run on 64-bit Windows. `dev-update.ps1`, `update-plugin.ps1` and `user-mode.ps1`
 work on the x64 build only. Code that depends on the pointer size (an OS struct read by offset, `std::arch`) must cover
 both: CI builds and tests both architectures.
+`check.ps1 -Arch x86` leaves out `plugins/chrome-rs`: it is not in the installer, and `rquickjs` ships no bindings for
+`i686-pc-windows-msvc`.
 
 ## Tests
 
