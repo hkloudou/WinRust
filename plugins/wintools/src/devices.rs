@@ -69,7 +69,8 @@ fn load() {
     let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, d) in devs.iter().enumerate() {
         let mut b = [0u16; 256];
-        let ok = unsafe { SetupDiGetClassDescriptionW(&d.data.ClassGuid, b.as_mut_ptr(), 256, null_mut()) } != 0;
+        // a raw pointer: on x86 SP_DEVINFO_DATA is packed, and a reference to its GUID would be unaligned
+        let ok = unsafe { SetupDiGetClassDescriptionW(&raw const d.data.ClassGuid, b.as_mut_ptr(), 256, null_mut()) } != 0;
         groups.entry(if ok { from_w(&b) } else { t!("Другие устройства", "Other devices").into() }).or_default().push(i);
     }
     DEVS.set(devs.clone());
