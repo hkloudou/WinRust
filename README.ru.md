@@ -218,6 +218,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
 ```
 Результат: `target\release\plugin-launcher.exe`, внутри все плагины. Закройте запущенный установщик перед сборкой. Тесты: `cargo test --workspace` (и `cargo test` в `plugins\rust-search`). CI делает то же самое при каждом пуше (`.github/workflows/build.yml`).
 
+32-разрядный установщик, только для 32-разрядной Windows 10 (на 64-разрядной Windows он не запустится): один раз выполните `rustup target add i686-pc-windows-msvc`, затем `scripts\build-all.ps1 -Arch x86`. Результат: `target\i686-pc-windows-msvc\release\plugin-launcher.exe`. С `-NoUpdate` получится установщик без автообновления.
+
 | Скрипт | Что делает |
 |---|---|
 | `build-all.ps1` | всё: плагины → `payload\` → установщик |

@@ -212,6 +212,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
 ```
 결과: 플러그인이 모두 포함된 `target\release\plugin-launcher.exe`입니다. 빌드 전에 실행 중인 설치 프로그램을 닫으세요. 테스트: `cargo test --workspace` 및 `plugins\rust-search`에서 `cargo test`를 실행합니다. CI도 push마다 같은 작업을 실행합니다 (`.github/workflows/build.yml`).
 
+32비트 설치 프로그램은 32비트 Windows 10 전용입니다(64비트 Windows에서는 시작되지 않습니다). `rustup target add i686-pc-windows-msvc`를 한 번 실행한 다음 `scripts\build-all.ps1 -Arch x86`을 실행하세요. 결과: `target\i686-pc-windows-msvc\release\plugin-launcher.exe`. `-NoUpdate`를 붙이면 자동 업데이트가 없는 설치 프로그램이 만들어집니다.
+
 | 스크립트 | 기능 |
 |---|---|
 | `build-all.ps1` | 전체 빌드: 플러그인 → `payload\` → 설치 프로그램 |
