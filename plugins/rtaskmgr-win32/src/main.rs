@@ -94,6 +94,7 @@ fn bring_running_forward(hidden: bool) -> bool {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if let Some(i) = std::env::args().position(|a| a == "--net-selftest")
         && let Some(out) = std::env::args().nth(i + 1) {
             return net_selftest(&out);

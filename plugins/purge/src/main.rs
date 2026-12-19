@@ -109,7 +109,9 @@ fn onedrive_setup() -> Option<PathBuf> {
 }
 
 fn edge_setup() -> Option<PathBuf> {
-    let base = PathBuf::from(env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into())).join(r"Microsoft\Edge\Application");
+    // 32-bit Windows has no "Program Files (x86)": Edge is in Program Files there
+    let pf = env::var("ProgramFiles(x86)").or_else(|_| env::var("ProgramFiles")).unwrap_or_else(|_| r"C:\Program Files (x86)".into());
+    let base = PathBuf::from(pf).join(r"Microsoft\Edge\Application");
     let mut vs: Vec<PathBuf> = fs::read_dir(base).ok()?.flatten().map(|e| e.path().join(r"Installer\setup.exe")).filter(|p| p.is_file()).collect();
     vs.sort();
     vs.pop()
@@ -184,6 +186,7 @@ fn apply(od: bool, edge: bool) -> Result<(), String> {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     winrust_common::utf8_console();
     let a: Vec<String> = env::args().skip(1).collect();
     let has = |f: &str| a.iter().any(|x| x == f);

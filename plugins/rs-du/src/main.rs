@@ -31,6 +31,7 @@ fn wipe(p: &Path) {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     winrust_common::utf8_console();
     let a: Vec<String> = env::args().skip(1).collect();
     let flag = |f: &str| a.iter().any(|x| x == f);

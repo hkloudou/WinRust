@@ -11,7 +11,78 @@ use windows_sys::Win32::{
     },
 };
 
-const _: () = assert!(size_of::<usize>() == 8, "the PEB offsets below are x64"); // shortcut: x64 only, add the x86 offsets if a 32-bit build appears
+/// Pointer size of this build. `cmdline` reads the target's native PEB, which has this layout when the build matches the
+/// system (an x64 build sees the 64-bit PEB of a 32-bit program too). A 32-bit build on 64-bit Windows gets no PEB address
+/// for a 64-bit process, and `cmdline` returns None.
+const PTR: usize = size_of::<usize>();
+/// PEB.ProcessParameters and RTL_USER_PROCESS_PARAMETERS.CommandLine: x64, else x86.
+const PEB_PARAMS: usize = if PTR == 8 { 0x20 } else { 0x10 };
+const PARAMS_CMDLINE: usize = if PTR == 8 { 0x70 } else { 0x40 };
+
+/// Stops a 32-bit build that was started on 64-bit Windows (x64 or ARM64), before it changes anything: there its registry and System32
+/// access goes to the 32-bit views (WOW6432Node, SysWOW64) and it cannot read a 64-bit process, so an install would change
+/// the wrong keys. Says to take the x64 build (on stderr or the caller's console if there is one, else in a message box)
+/// and exits with 1. The x64 build has nothing to check. Call it first in `main`.
+pub fn require_native_arch() {
+    #[cfg(target_pointer_width = "32")]
+    unsafe {
+        use windows_sys::Win32::{
+            Foundation::HANDLE,
+            System::{
+                Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE},
+                LibraryLoader::{GetModuleHandleW, GetProcAddress},
+                Threading::{GetCurrentProcess, IsWow64Process},
+            },
+            UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
+        };
+        let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        // IsWow64Process says "no" for an x86 program on ARM64 Windows. IsWow64Process2 (Windows 10 1511) knows that case too:
+        // its process machine is 0 only for a native program. Found by name, so the exe still starts where it is missing.
+        let foreign = match GetProcAddress(GetModuleHandleW(w("kernel32.dll").as_ptr()), c"IsWow64Process2".as_ptr().cast()) {
+            Some(f) => {
+                let f = std::mem::transmute::<_, unsafe extern "system" fn(HANDLE, *mut u16, *mut u16) -> i32>(f);
+                let (mut process, mut native) = (0u16, 0u16);
+                f(GetCurrentProcess(), &mut process, &mut native) != 0 && process != 0
+            }
+            None => {
+                let mut wow = 0;
+                IsWow64Process(GetCurrentProcess(), &mut wow) != 0 && wow != 0
+            }
+        };
+        if !foreign {
+            return;
+        }
+        let text = crate::t!(
+            "Это 32-разрядная сборка WinRust, а Windows здесь 64-разрядная. Скачайте сборку x64.",
+            "This is the 32-bit build of WinRust, and this Windows is 64-bit. Download the x64 build.",
+            ja: "これは WinRust の 32 ビット版ですが、この Windows は 64 ビットです。x64 版をダウンロードしてください。",
+            pt: "Esta é a versão de 32 bits do WinRust, e este Windows é de 64 bits. Baixe a versão x64.",
+            zh: "这是 WinRust 的 32 位版本，而此 Windows 是 64 位。请下载 x64 版本。",
+            cs: "Toto je 32bitové sestavení WinRust, ale tento systém Windows je 64bitový. Stáhněte si sestavení x64.",
+            es: "Esta es la versión de 32 bits de WinRust y este Windows es de 64 bits. Descargue la versión x64.",
+            de: "Dies ist die 32-Bit-Version von WinRust, dieses Windows ist aber 64-Bit. Laden Sie die x64-Version herunter.",
+            fr: "Ceci est la version 32 bits de WinRust, et ce Windows est en 64 bits. Téléchargez la version x64.",
+            tr: "Bu, WinRust'ın 32 bit sürümüdür; bu Windows ise 64 bit. x64 sürümünü indirin.",
+            tw: "這是 WinRust 的 32 位元版本，而此 Windows 是 64 位元。請下載 x64 版本。",
+            ko: "이것은 WinRust의 32비트 빌드이며, 이 Windows는 64비트입니다. x64 빌드를 다운로드하세요.",
+        );
+        // a console program, or a caller that redirected stderr: say it there. A windows-subsystem exe started from a console
+        // (a script running `plugin-launcher install`) writes to that console; a message box would hang the script.
+        let err = GetStdHandle(STD_ERROR_HANDLE);
+        if !err.is_null() && err != INVALID_HANDLE_VALUE {
+            crate::utf8_console();
+            eprintln!("{text}");
+        } else if AttachConsole(ATTACH_PARENT_PROCESS) != 0 {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open("CONOUT$") {
+                let _ = writeln!(f, "{text}");
+            }
+        } else {
+            MessageBoxW(null_mut(), w(text).as_ptr(), w("WinRust").as_ptr(), MB_ICONERROR);
+        }
+        std::process::exit(1);
+    }
+}
 
 #[link(name = "ntdll")]
 unsafe extern "system" {
@@ -100,19 +171,19 @@ pub fn cmdline(pid: u32) -> Option<String> {
         let read = |addr: usize, buf: *mut c_void, n: usize| ReadProcessMemory(h, addr as *const c_void, buf, n, null_mut()) != 0;
         let r = (|| {
             let mut pbi = [0usize; 6]; // PROCESS_BASIC_INFORMATION: [1] = PebBaseAddress
-            if NtQueryInformationProcess(h, 0, pbi.as_mut_ptr().cast(), 48, null_mut()) != 0 {
+            if NtQueryInformationProcess(h, 0, pbi.as_mut_ptr().cast(), size_of_val(&pbi) as u32, null_mut()) != 0 || pbi[1] == 0 {
                 return None;
             }
             let mut params = 0usize; // PEB.ProcessParameters
-            if !read(pbi[1] + 0x20, (&mut params as *mut usize).cast(), 8) {
+            if !read(pbi[1] + PEB_PARAMS, (&mut params as *mut usize).cast(), PTR) {
                 return None;
             }
-            let mut us = [0u8; 16]; // RTL_USER_PROCESS_PARAMETERS.CommandLine, a UNICODE_STRING: len u16, max u16, pad, buffer ptr
-            if !read(params + 0x70, us.as_mut_ptr().cast(), 16) {
+            let mut us = [0u8; 2 * PTR]; // RTL_USER_PROCESS_PARAMETERS.CommandLine, a UNICODE_STRING
+            if !read(params + PARAMS_CMDLINE, us.as_mut_ptr().cast(), us.len()) {
                 return None;
             }
-            let len = crate::utf16::whole_units(u16::from_le_bytes([us[0], us[1]]) as usize);
-            let buf = usize::from_le_bytes(us[8..16].try_into().ok()?);
+            let (len, buf) = crate::utf16::unicode_string(&us, PTR)?;
+            let buf = buf as usize;
             let mut w = vec![0u16; len / 2];
             if !read(buf, w.as_mut_ptr().cast(), len) {
                 return None;

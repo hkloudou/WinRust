@@ -1067,6 +1067,9 @@ fn read_at<F: Read + Seek>(f: &mut F, pos: u64, n: usize) -> io::Result<Vec<u8>>
     Ok(v)
 }
 
+/// The central directory is read whole and then parsed into entries; a 32-bit process has 2 GB of address space.
+const CD_MAX: u64 = if cfg!(target_pointer_width = "32") { 256 << 20 } else { 1 << 30 };
+
 fn central_directory<F: Read + Seek>(f: &mut F) -> io::Result<Vec<Entry>> {
     let end = f.seek(SeekFrom::End(0))?;
     let tail_len = end.min(22 + 65535);
@@ -1084,8 +1087,12 @@ fn central_directory<F: Read + Seek>(f: &mut F) -> io::Result<Vec<Entry>> {
             (count, size, start) = (u64_at(&z, 32), u64_at(&z, 40), u64_at(&z, 48));
         }
     }
-    if size > 1 << 30 {
+    if size > CD_MAX {
         return Err(bad("central directory is too big"));
+    }
+    // it is read whole: a size the file cannot hold must not become an allocation
+    if start.checked_add(size).is_none_or(|e| e > end) {
+        return Err(bad("broken central directory"));
     }
     let cd = read_at(f, start, size as usize)?;
     let (mut v, mut i) = (vec![], 0usize);
@@ -1313,6 +1320,15 @@ mod tests {
         }
         v.truncate(n);
         v
+    }
+
+    #[test]
+    fn a_central_directory_bigger_than_the_file_is_refused_before_it_is_allocated() {
+        let mut eocd = vec![0u8; 22];
+        eocd[..4].copy_from_slice(&0x0605_4b50u32.to_le_bytes());
+        eocd[10..12].copy_from_slice(&1u16.to_le_bytes()); // one entry
+        eocd[12..16].copy_from_slice(&(200u32 << 20).to_le_bytes()); // 200 MB of directory in a 22-byte file
+        assert!(central_directory(&mut std::io::Cursor::new(eocd)).is_err());
     }
 
     fn noise(n: usize) -> Vec<u8> {

@@ -65,7 +65,7 @@ use edits::*;
 
 static DESKTOP: AtomicBool = AtomicBool::new(false);
 fn desk() -> bool { DESKTOP.load(Relaxed) }
-const CLR_NONE: isize = 0xFFFF_FFFF; // list background / text background: let the parent's wallpaper show through
+const CLR_NONE: isize = 0xFFFF_FFFFu32 as isize; // list background / text background: let the parent's wallpaper show through
 thread_local! { static WALL: std::cell::Cell<(isize, i32, i32)> = const { std::cell::Cell::new((0, 0, 0)) }; } // (HBITMAP, w, h)
 /// The virtual screen (every monitor): x, y, width, height. The desktop window covers it so each monitor gets its wallpaper.
 fn virt() -> (i32, i32, i32, i32) {
@@ -2155,6 +2155,7 @@ fn focus_is_text_input(root: HWND) -> bool {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if env::args().nth(1).as_deref() == Some("--settings") {
         return winrust_common::settings::open_and_wait(&env::args().nth(2).unwrap_or_default());
     }

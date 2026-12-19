@@ -182,9 +182,9 @@ fn paint_card(dc: HDC, r: RECT, c: &Card) {
 
 fn set_layered(h: HWND, on: bool, alpha: u8) {
     unsafe {
-        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let ex = winrust_common::win::window_long(h, GWL_EXSTYLE);
         let ex = if on { ex | WS_EX_LAYERED as isize } else { ex & !(WS_EX_LAYERED as isize) };
-        SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
+        winrust_common::win::set_window_long(h, GWL_EXSTYLE, ex);
         if on {
             SetLayeredWindowAttributes(h, 0, alpha, LWA_ALPHA);
         }

@@ -64,11 +64,11 @@ unsafe fn text(h: HWND) -> String {
 }
 
 unsafe extern "system" fn wnd(h: HWND, msg: u32, wp: usize, lp: isize) -> isize {
-    let state = GetWindowLongPtrW(h, GWLP_USERDATA) as *const View;
+    let state = winrust_common::win::window_long(h, GWLP_USERDATA) as *const View;
     if state.is_null() { return DefWindowProcW(h,msg,wp,lp); }
     let v = &*state;
     match msg {
-        WM_NCDESTROY => { SetWindowLongPtrW(h, GWLP_USERDATA, 0); }
+        WM_NCDESTROY => { winrust_common::win::set_window_long(h, GWLP_USERDATA, 0); }
         WM_CLOSE => { PostMessageW(h, ACTION, IDCANCEL as _, 0); return 0; }
         WM_COMMAND => { PostMessageW(h, ACTION, wp, 0); return 0; }
         WM_SIZE if wp != SIZE_MINIMIZED as usize => { layout(h, v); return 0; }
@@ -359,7 +359,7 @@ pub fn open(owner: HWND, folder: Option<&Path>, spec: &str, external: bool) -> C
         let view=View { dpi,font:font(ui_face()),glyphs:font(icon_face()),surface:CreateSolidBrush(pal().bg),rows:RefCell::default(),visible:RefCell::default() };
         let dark=(!style().light()) as i32;
         DwmSetWindowAttribute(h,20,&dark as *const _ as _,4);
-        SetWindowLongPtrW(h,GWLP_USERDATA,&view as *const _ as _);
+        winrust_common::win::set_window_long(h,GWLP_USERDATA,&view as *const _ as _);
         let disable=!external && !owner.is_null() && IsWindowEnabled(owner)!=0;
         if disable { EnableWindow(owner,0); }
         let result=if controls(h,&view,&filters) {

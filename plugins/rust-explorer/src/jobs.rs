@@ -339,7 +339,19 @@ fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progress) -> Res
 // ---------- ZIP / 7z ----------
 
 /// Files at most this big are compressed on worker threads in memory; bigger ones are streamed by the writer itself.
-const PAR_MAX: u64 = 64 << 20;
+/// A worker holds a file and its compressed copy, and twice as many compressed files wait for the writer:
+/// a 32-bit process has 2 GB of address space for all of them, so there the files are smaller and the workers fewer.
+const PAR_MAX: u64 = if cfg!(target_pointer_width = "32") { 16 << 20 } else { 64 << 20 };
+
+fn zip_threads(cores: usize, hdd: bool) -> usize {
+    if hdd {
+        1
+    } else if cfg!(target_pointer_width = "32") {
+        cores.min(4)
+    } else {
+        cores
+    }
+}
 
 pub fn zip(h: isize, from: Vec<PathBuf>, dest: PathBuf) -> bool {
     let what = tf!("Упаковка {}", "Packing {}", ja: "{} を圧縮中", pt: "Compactando {}", zh: "正在压缩 {}", es: "Comprimiendo {}", de: "{} wird gepackt", fr: "Création de l’archive {}", tr: "{} paketleniyor", tw: "正在壓縮 {}", dest.file_name().unwrap_or_default().to_string_lossy());
@@ -375,7 +387,7 @@ fn zip_now(from: &[PathBuf], dest: &Path, p: &Progress) -> Result<(), String> {
     }
     let small: Vec<&Entry> = entries.iter().filter(|e| e.2.is_some_and(|s| s <= PAR_MAX)).collect();
     let hdd = from.iter().any(|p| seek_penalty(p)) || seek_penalty(dest);
-    let threads = if hdd { 1 } else { std::thread::available_parallelism().map_or(4, |n| n.get()) };
+    let threads = zip_threads(std::thread::available_parallelism().map_or(4, |n| n.get()), hdd);
     let next = AtomicU64::new(0);
     let (tx, rx) = std::sync::mpsc::sync_channel::<Result<Prepared, String>>(threads * 2); // bounded: memory stays small
     let written: Result<(), String> = std::thread::scope(|s| {
@@ -543,6 +555,13 @@ mod tests {
         assert!(d.join("src/one.txt").is_file() && d.join("dst/src/one.txt").is_file());
         let _ = fs::remove_dir(d.join("src/a/link"));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_hard_disk_packs_on_one_thread_and_a_32_bit_build_on_few() {
+        assert_eq!(zip_threads(16, true), 1);
+        assert_eq!(zip_threads(2, false), 2);
+        assert_eq!(zip_threads(16, false), if cfg!(target_pointer_width = "32") { 4 } else { 16 });
     }
 
     #[test]

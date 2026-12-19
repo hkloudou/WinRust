@@ -57,7 +57,7 @@ pub(super) struct Frame {
 
 impl Frame {
     pub(super) unsafe fn new(host: HWND, dc: HDC, bounds: RECT, glass: bool) -> Option<Self> {
-        let old = GetWindowLongPtrW(host, GWLP_USERDATA) != 0;
+        let old = winrust_common::win::window_long(host, GWLP_USERDATA) != 0;
         let (w, h) = (bounds.right, bounds.bottom);
         let color = Buffer::new(dc, w, h, glass || old)?;
         let coverage = if glass { Buffer::new(dc, w, h, true) } else { None };
@@ -67,7 +67,7 @@ impl Frame {
             // The DWM API retains its original name, but on modern Windows it honours alpha without blur.
             let effect = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: want as i32, hRgnBlur: null_mut(), fTransitionOnMaximized: 0 };
             if DwmEnableBlurBehindWindow(host, &effect) >= 0 {
-                SetWindowLongPtrW(host, GWLP_USERDATA, want as isize);
+                winrust_common::win::set_window_long(host, GWLP_USERDATA, want as isize);
                 alpha = want;
             }
         }

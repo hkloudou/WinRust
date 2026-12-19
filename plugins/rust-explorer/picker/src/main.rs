@@ -124,6 +124,7 @@ unsafe extern "system" fn shown(_:HWINEVENTHOOK,_:u32,h:HWND,obj:i32,id:i32,_:u3
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if winrust_common::proc::elevated() { return; }
     unsafe {
         // A second invocation with --stop signals this desktop companion. No

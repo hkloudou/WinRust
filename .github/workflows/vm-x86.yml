@@ -1,0 +1,75 @@
+# Installs a real 32-bit Windows 10 in a throwaway VM and tests the 32-bit installer in it: install, restart, uninstall,
+# install again, rollback, each time comparing Windows with what it was before (scripts/vm/). Called by build.yml.
+# Needs the repository secret WIN10_X86_ISO_URL: a direct link to a 32-bit Windows 10 ISO. The ISO and the VM's disk are
+# neither cached nor uploaded: what others can download from the run is the report and the screenshots.
+name: vm-x86
+on:
+  workflow_call:
+    inputs:
+      plugins:
+        type: string
+        default: ''
+      run:
+        description: The run whose WinRust-x86 artifact is tested
+        type: string
+        required: true
+    secrets:
+      WIN10_X86_ISO_URL:
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      WORK: /mnt/wr
+    steps:
+      - uses: actions/checkout@v4
+      - name: QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils xorriso wimtools
+          sudo chmod 666 /dev/kvm
+          sudo mkdir -p "$WORK"
+          sudo chown "$USER" "$WORK"
+          df -h "$WORK"
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinRust-x86
+          path: installer
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Get the Windows ISO
+        env:
+          ISO_URL: ${{ secrets.WIN10_X86_ISO_URL }}
+        run: |
+          curl -fsSL --retry 3 -o "$WORK/win.iso" "$ISO_URL"
+          ls -l "$WORK/win.iso"
+          sha256sum "$WORK/win.iso"
+      - name: Make the test CD
+        env:
+          PLUGINS: ${{ inputs.plugins }}
+        run: |
+          mkdir -p "$WORK/cd"
+          sudo mount -o loop,ro "$WORK/win.iso" "$WORK/cd"
+          image=$(ls "$WORK"/cd/sources/install.{wim,esd,swm} 2>/dev/null | head -1)
+          [ -n "$image" ] || { echo "::error::no sources/install.wim, .esd or .swm: not a Windows ISO, or one with both architectures"; exit 1; }
+          wiminfo "$image" > "$WORK/info.txt"
+          sudo umount "$WORK/cd"
+          python3 scripts/vm/run-vm.py media --wiminfo "$WORK/info.txt" --installer installer/plugin-launcher.exe --cd "$WORK/test.iso" --plugins "$PLUGINS"
+      - name: Install Windows and test
+        run: python3 -u scripts/vm/run-vm.py run --iso "$WORK/win.iso" --cd "$WORK/test.iso" --work "$WORK/vm" --out out
+      - name: Summary
+        if: always()
+        run: |
+          if [ -s out/failures.txt ]; then printf '### Failures\n```\n%s\n```\n' "$(head -c 60000 out/failures.txt)" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-x86-report
+          path: out
+          if-no-files-found: ignore

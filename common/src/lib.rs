@@ -39,6 +39,7 @@ pub mod tweaks;
 pub mod utf16;
 pub mod svc;
 pub mod wallpaper;
+pub mod win;
 pub mod window_list;
 
 /// Console programs print the UI language, and Rust writes UTF-8: a console decodes those bytes with its output code page,

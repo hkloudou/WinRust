@@ -704,7 +704,7 @@ mod tests {
         d[0x28..0x2C].copy_from_slice(&5u32.to_le_bytes()); // ABM_GETTASKBARPOS
         d[0x30..0x38].copy_from_slice(&0x1234_5678_9ABCu64.to_le_bytes());
         d[0x38..0x3C].copy_from_slice(&4242u32.to_le_bytes());
-        assert_eq!(appbar_request(&d), Some((5, 0x1234_5678_9ABC, 4242)));
+        assert_eq!(appbar_request(&d), Some((5, 0x1234_5678_9ABCu64 as usize, 4242))); // a 32-bit build keeps the low half
         // WoW64: 0x38 bytes, 4-byte handle at 0x2C, pid at 0x30
         let mut w = vec![0u8; 0x38];
         w[0x28..0x2C].copy_from_slice(&5u32.to_le_bytes());

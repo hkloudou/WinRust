@@ -335,6 +335,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     unsafe {
         decode::com_init();
         SetProcessDPIAware();

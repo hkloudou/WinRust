@@ -1,5 +1,7 @@
 # The exes embedded into plugin-launcher.exe: <name in payload\> = <where the build puts it>.
 # The one list for build.rs (what gets embedded) and scripts\build-plugins.ps1 (what gets copied into payload\).
+# The paths are those of the x64 build. For -Arch x86 the script reads target/i686-pc-windows-msvc/release instead of
+# target/release and fills payload\x86.
 rs.exe = plugins/rust-search/target/release/rs.exe
 rs-launcher.exe = plugins/rust-search/target/release/rs-launcher.exe
 Task manager.exe = target/release/rtaskmgr-win32.exe

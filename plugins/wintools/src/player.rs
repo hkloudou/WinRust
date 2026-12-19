@@ -210,7 +210,7 @@ fn fullscreen(h: HWND, on: bool) {
         return;
     }
     unsafe {
-        let style = GetWindowLongPtrW(h, GWL_STYLE);
+        let style = winrust_common::win::window_long(h, GWL_STYLE);
         if on {
             let mut r: RECT = std::mem::zeroed();
             GetWindowRect(h, &mut r);
@@ -219,11 +219,11 @@ fn fullscreen(h: HWND, on: bool) {
             GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m);
             FULL.set(Some((r, GetMenu(h) as isize)));
             SetMenu(h, std::ptr::null_mut());
-            SetWindowLongPtrW(h, GWL_STYLE, style & !(WS_OVERLAPPEDWINDOW as isize));
+            winrust_common::win::set_window_long(h, GWL_STYLE, style & !(WS_OVERLAPPEDWINDOW as isize));
             let s = m.rcMonitor;
             SetWindowPos(h, HWND_TOP, s.left, s.top, s.right - s.left, s.bottom - s.top, SWP_FRAMECHANGED);
         } else if let Some((r, menu)) = FULL.take() {
-            SetWindowLongPtrW(h, GWL_STYLE, style | WS_OVERLAPPEDWINDOW as isize);
+            winrust_common::win::set_window_long(h, GWL_STYLE, style | WS_OVERLAPPEDWINDOW as isize);
             SetMenu(h, menu as HMENU);
             SetWindowPos(h, std::ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOZORDER);
         }

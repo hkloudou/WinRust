@@ -45,7 +45,7 @@ unsafe extern "system" fn open_step(h: HWND, _: u32, id: usize, _: u32) {
         if t >= 1.0 {
             KillTimer(h, id);
             // video and caret draw faster on a plain window
-            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) & !(WS_EX_LAYERED as isize));
+            winrust_common::win::set_window_long(h, GWL_EXSTYLE, winrust_common::win::window_long(h, GWL_EXSTYLE) & !(WS_EX_LAYERED as isize));
             RedrawWindow_(h);
             OPENING.with_borrow_mut(|m| m.remove(&(h as isize)));
         }
@@ -66,7 +66,7 @@ pub fn open(h: HWND) {
     let mut r: RECT = unsafe { std::mem::zeroed() };
     unsafe {
         GetWindowRect(h, &mut r);
-        SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_LAYERED as isize);
+        winrust_common::win::set_window_long(h, GWL_EXSTYLE, winrust_common::win::window_long(h, GWL_EXSTYLE) | WS_EX_LAYERED as isize);
     }
     alpha(h, 0);
     OPENING.with_borrow_mut(|m| m.insert(h as isize, (Instant::now(), r.left, r.top)));

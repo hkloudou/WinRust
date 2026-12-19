@@ -189,6 +189,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
 ```
 产物：`target\release\plugin-launcher.exe`，所有插件都在里面。先关掉正在运行的安装程序。测试：`cargo test --workspace`（以及在 `plugins\rust-search` 里跑 `cargo test`）。CI 在每次推送时跑同样的步骤（`.github/workflows/build.yml`）。
 
+32 位安装程序只用于 32 位 Windows 10（在 64 位 Windows 上会拒绝启动）：先执行一次 `rustup target add i686-pc-windows-msvc`，再运行 `scripts\build-all.ps1 -Arch x86`。产物：`target\i686-pc-windows-msvc\release\plugin-launcher.exe`。加上 `-NoUpdate` 可构建不带自动更新的安装程序。
+
 | 脚本 | 做什么 |
 |---|---|
 | `build-all.ps1` | 全量：插件 → `payload\` → 安装程序 |

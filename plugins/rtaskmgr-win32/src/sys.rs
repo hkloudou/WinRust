@@ -395,6 +395,7 @@ mod tests {
     fn first_bits() {
         assert_eq!(first_n_bits(0b1111_0000, 2), 0b0011_0000);
         assert_eq!(first_n_bits(0b1111, 4), 0b1111);
+        #[cfg(target_pointer_width = "64")]
         assert_eq!(first_n_bits(usize::MAX, 40), (1usize << 40) - 1); // ядра за пределами 32-го бита
     }
 }

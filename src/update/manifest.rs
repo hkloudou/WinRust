@@ -5,6 +5,10 @@
 //!   winrust-manifest 1
 //!   version v0.5.4
 //!   <sha256 hex> <file name>      one line per released exe
+//!
+//! A release serves two architectures. The x64 files keep these names. The 32-bit ones carry `-x86` (`manifest-x86.txt`,
+//! `manifest-x86.sig`, `WinRust-x86.exe`), and the lines inside `manifest-x86.txt` still say `WinRust.exe`: that is the
+//! installed name, `asset_name` gives the one to download.
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use sha2::{Digest, Sha256};
 
@@ -71,6 +75,13 @@ pub(crate) fn verify(text: &[u8], sig_hex: &str, key_hex: &str) -> Result<Manife
     parse(std::str::from_utf8(text).map_err(|_| "manifest is not UTF-8")?)
 }
 
+/// What a manifest's file is called among the release assets: `suffix` is "" for x64 and "-x86" for the 32-bit build, and
+/// GitHub turns spaces in asset names into dots. `Task manager.exe` -> `Task.manager-x86.exe`.
+pub(crate) fn asset_name(name: &str, suffix: &str) -> String {
+    let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
+    format!("{stem}{suffix}{ext}").replace(' ', ".")
+}
+
 /// A name ends up in a path and a URL: plain file names only.
 fn safe_name(n: &str) -> bool {
     n.to_ascii_lowercase().ends_with(".exe") && !n.contains("..") && !n.starts_with(' ') && n.chars().all(|c| c.is_ascii_alphanumeric() || " ._-".contains(c))
@@ -101,6 +112,14 @@ mod tests {
     fn signed(text: &str) -> (Vec<u8>, String, String) {
         let k = SigningKey::from_bytes(&[7; 32]);
         (text.as_bytes().to_vec(), hex(&k.sign(text.as_bytes()).to_bytes()), hex(k.verifying_key().as_bytes()))
+    }
+
+    #[test]
+    fn each_architecture_downloads_its_own_asset() {
+        assert_eq!(asset_name("WinRust.exe", ""), "WinRust.exe");
+        assert_eq!(asset_name("Task manager.exe", ""), "Task.manager.exe");
+        assert_eq!(asset_name("WinRust.exe", "-x86"), "WinRust-x86.exe");
+        assert_eq!(asset_name("Task manager.exe", "-x86"), "Task.manager-x86.exe");
     }
 
     const GOOD: &str = "winrust-manifest 1\nversion v0.5.4\n\

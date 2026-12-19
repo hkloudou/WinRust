@@ -225,6 +225,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
 ```
 Result: `target\release\plugin-launcher.exe`, with every plugin inside. Close a running installer first. Tests: `cargo test --workspace` (and `cargo test` in `plugins\rust-search`). CI runs the same on every push (`.github/workflows/build.yml`).
 
+A 32-bit installer, for 32-bit Windows 10 only (it refuses to start on 64-bit Windows): run `rustup target add i686-pc-windows-msvc` once, then `scripts\build-all.ps1 -Arch x86`. Result: `target\i686-pc-windows-msvc\release\plugin-launcher.exe`. Add `-NoUpdate` for an installer without automatic updates.
+
 | Script | What it does |
 |---|---|
 | `build-all.ps1` | everything: plugins → `payload\` → installer |

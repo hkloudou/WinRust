@@ -189,7 +189,8 @@ fn slot(t: &[u8], len: usize) -> (usize, u8) {
 const BLOOM_MAX: usize = 4 << 10;
 const MAGIC: &[u8; 8] = b"RSTXT001";
 // shortcut: entries of deleted files stay; the whole cache starts over past this size.
-const CACHE_MAX: u64 = 512 << 20;
+// The file is read whole and then copied into the map: a 32-bit process has 2 GB of address space for both.
+const CACHE_MAX: u64 = if cfg!(target_pointer_width = "32") { 64 << 20 } else { 512 << 20 };
 
 /// What earlier searches learned about each file, so a file that cannot hold the phrase is not opened again.
 /// %LOCALAPPDATA%\rs-search\content.bin, written only after a search: nothing runs in the background.

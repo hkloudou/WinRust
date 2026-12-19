@@ -107,8 +107,8 @@ pub(super) unsafe fn icon_of(h: HWND) -> HICON {
             return r as HICON;
         }
     }
-    let c = GetClassLongPtrW(h, GCLP_HICON);
-    (if c != 0 { c } else { GetClassLongPtrW(h, GCLP_HICONSM) }) as HICON
+    let c = winrust_common::win::class_long(h, GCLP_HICON);
+    (if c != 0 { c } else { winrust_common::win::class_long(h, GCLP_HICONSM) }) as HICON
 }
 
 /// Anchor the attention marker to the icon so it follows hover, press and DPI scaling.
@@ -401,9 +401,9 @@ pub(super) unsafe fn bar_fonts() -> [HFONT; 4] {
 /// fresh WS_EX_LAYERED. GetLayeredWindowAttributes succeeds only in the first mode.
 pub(super) unsafe fn layer(hwnd: HWND, per_pixel: bool) {
     if (GetLayeredWindowAttributes(hwnd, null_mut(), null_mut(), null_mut()) != 0) == per_pixel {
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+        let ex = winrust_common::win::window_long(hwnd, GWL_EXSTYLE);
+        winrust_common::win::set_window_long(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
+        winrust_common::win::set_window_long(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
     }
     if !per_pixel {
         SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);

@@ -49,7 +49,9 @@ struct Index {
 
 const MAGIC: &[u8; 8] = b"RSIDX001";
 const REC_MASK: u64 = (1 << 48) - 1;
-const MAX_REC: usize = 1 << 28; // ignore absurd record numbers rather than allocating for them
+// ignore absurd record numbers rather than allocating for them: an entry is 10 bytes, and a 32-bit process
+// has 2 GB of address space, so there the index stops at 33 million records
+const MAX_REC: usize = if cfg!(target_pointer_width = "32") { 1 << 25 } else { 1 << 28 };
 
 impl Index {
     fn new() -> Self {
@@ -167,8 +169,10 @@ impl Index {
             return None;
         }
         let num = |i: usize| u64::from_le_bytes(b[8 + i * 8..16 + i * 8].try_into().unwrap());
-        let (jid, usn, n_ents, arena_len, live) = (num(0), num(1) as i64, num(2) as usize, num(3) as usize, num(4) as usize);
-        if n_ents > MAX_REC || b.len() != HEADER + n_ents * 12 + arena_len {
+        // a snapshot written by a 64-bit build may hold sizes a 32-bit one cannot even add up
+        let size = |i: usize| usize::try_from(num(i)).ok();
+        let (jid, usn, n_ents, arena_len, live) = (num(0), num(1) as i64, size(2)?, size(3)?, size(4)?);
+        if n_ents > MAX_REC || n_ents.checked_mul(12).and_then(|n| n.checked_add(HEADER)?.checked_add(arena_len)) != Some(b.len()) {
             return None;
         }
         let arena = b[HEADER + n_ents * 12..].to_vec();
@@ -718,6 +722,7 @@ fn serve_log(drive: char) {
 }
 
 fn main() {
+    winrust_common::proc::require_native_arch();
     if winrust_common::extract::serve_filter() {
         return;
     }
@@ -856,6 +861,9 @@ mod tests {
         let mut bad_count = good.clone();
         bad_count[8 + 4 * 8] ^= 1; // the `live` counter no longer matches the slots
         assert!(Index::read_from(&bad_count).is_none(), "live count");
+        let mut huge = good.clone();
+        huge[8 + 3 * 8..8 + 4 * 8].copy_from_slice(&u64::MAX.to_le_bytes()); // an arena size that overflows the sum
+        assert!(Index::read_from(&huge).is_none(), "sizes that do not add up");
         assert!(Index::read_from(&[]).is_none());
     }
 

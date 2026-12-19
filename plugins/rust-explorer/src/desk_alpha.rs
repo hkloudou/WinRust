@@ -307,15 +307,15 @@ pub unsafe fn set_live(h: HWND, list: HWND, active: bool, cutouts: Vec<RECT>) {
     LIVE_MODE.set(active);
     if !changed { return; }
     mark_surface_dirty();
-    let ex = GetWindowLongPtrW(list, GWL_EXSTYLE);
+    let ex = winrust_common::win::window_long(list, GWL_EXSTYLE);
     if active {
         if !was {
-            if (ex & WS_EX_LAYERED as isize) != 0 { SetWindowLongPtrW(list, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize)); }
-            SetWindowLongPtrW(list, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
+            if (ex & WS_EX_LAYERED as isize) != 0 { winrust_common::win::set_window_long(list, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize)); }
+            winrust_common::win::set_window_long(list, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize);
         }
         render_core(list, None, None);
     } else {
-        SetWindowLongPtrW(list, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
+        winrust_common::win::set_window_long(list, GWL_EXSTYLE, ex & !(WS_EX_LAYERED as isize));
         render_core(list, None, None);
         RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN);
     }

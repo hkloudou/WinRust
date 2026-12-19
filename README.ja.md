@@ -203,6 +203,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
 ```
 結果: `target\release\plugin-launcher.exe` (すべてのプラグイン入り)。先に実行中のインストーラーを閉じてください。テスト: `cargo test --workspace` (および `plugins\rust-search` での `cargo test`)。CI は push のたびに同じことを実行します (`.github/workflows/build.yml`)。
 
+32 ビット版インストーラーは 32 ビットの Windows 10 専用です (64 ビットの Windows では起動しません)。一度 `rustup target add i686-pc-windows-msvc` を実行してから、`scripts\build-all.ps1 -Arch x86` を実行します。結果: `target\i686-pc-windows-msvc\release\plugin-launcher.exe`。`-NoUpdate` を付けると、自動更新なしのインストーラーになります。
+
 | スクリプト | 内容 |
 |---|---|
 | `build-all.ps1` | すべて: プラグイン → `payload\` → インストーラー |
