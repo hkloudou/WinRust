@@ -49,6 +49,21 @@ both: CI builds and tests both architectures.
 `check.ps1 -Arch x86` leaves out `plugins/chrome-rs`: it is not in the installer, and `rquickjs` ships no bindings for
 `i686-pc-windows-msvc`.
 
+### Install test on a throwaway Windows
+
+`install`, `uninstall` and `rollback` change the system, so they are tested on machines that are thrown away. Both tests run
+`scripts/vm/guest.ps1` (it refuses to start anywhere else): install every plugin but `debloat` and `purge`, uninstall them one
+by one, install again, `rollback`, and compare registry, services, tasks, folders and shortcuts with a snapshot from before.
+
+| | Where | Start |
+|---|---|---|
+| x64 | a GitHub Windows runner, one session without restarts | `gh workflow run build.yml --ref <branch> -f install_x64=true` |
+| 32-bit | 32-bit Windows 10 in QEMU (`scripts/vm/run-vm.py`), restarts between the stages | `... -f install_x86_vm=true` |
+
+The VM needs the repository secret `WIN10_X86_ISO_URL`, a direct link to a 32-bit Windows 10 ISO. The run's `report` artifact has
+`failures.txt`, `diff-*.txt` (`info` lines do not fail the test), `install.log` and screenshots. The VM has no network and no
+graphics card. `python3 scripts/vm/run-vm.py self-test` checks the VM script without Windows (`--accel tcg` outside Linux).
+
 ## Tests
 
 - `cargo test --workspace` for the workspace, `cargo test` inside `plugins\rust-search` and `plugins\chrome-rs`.

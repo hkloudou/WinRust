@@ -1,10 +1,24 @@
-# Builds and tests pushes to main and pull requests. Only pushes to main retain the installer artifacts.
+# Builds and tests pushes to main and pull requests. Pushes to main and runs started by hand retain the installer artifacts.
+# A run started by hand can also install the result on a throwaway Windows and check that uninstall and rollback undo it.
 name: build
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      install_x64:
+        description: Install, uninstall and roll back the x64 build on a GitHub Windows runner
+        type: boolean
+        default: false
+      install_x86_vm:
+        description: The same for the 32-bit build in a 32-bit Windows 10 VM (needs the secret WIN10_X86_ISO_URL)
+        type: boolean
+        default: false
+      plugins:
+        description: Plugins to test in the VM, separated by spaces (empty = all but debloat and purge)
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -33,7 +47,61 @@ jobs:
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           name: WinRust-${{ matrix.arch }}
           path: target/${{ matrix.arch == 'x86' && 'i686-pc-windows-msvc/release' || 'release' }}/plugin-launcher.exe
+
+  # The runner is a fresh VM that GitHub deletes after the job, so the installer may change it.
+  install-x64:
+    if: github.event_name == 'workflow_dispatch' && inputs.install_x64
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinRust-x64
+          path: installer
+      - name: Install, uninstall, roll back
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\vm\guest.ps1 -Here -Installer installer\plugin-launcher.exe -Out out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-x64-report
+          path: |
+            out
+            C:\wr\out
+          if-no-files-found: ignore
+
+  # the scripts of the 32-bit VM test, with a boot sector in place of Windows
+  vm-scripts:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils xorriso
+          sudo chmod 666 /dev/kvm
+          python3 scripts/vm/run-vm.py self-test
+
+  # asked first: without the ISO there is no point in building for half an hour
+  iso:
+    if: github.event_name == 'workflow_dispatch' && inputs.install_x86_vm
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ISO_URL: ${{ secrets.WIN10_X86_ISO_URL }}
+        run: |
+          [ -n "$ISO_URL" ] || { echo "::error::the repository secret WIN10_X86_ISO_URL is not set (a direct link to a 32-bit Windows 10 ISO)"; exit 1; }
+          curl -fsSL --retry 3 -r 0-0 -o /dev/null "$ISO_URL" || { echo "::error::the link in WIN10_X86_ISO_URL does not answer (Microsoft's links expire after a day)"; exit 1; }
+
+  install-x86-vm:
+    needs: [build, iso, vm-scripts]
+    uses: ./.github/workflows/vm-x86.yml
+    with:
+      plugins: ${{ inputs.plugins }}
+    secrets:
+      WIN10_X86_ISO_URL: ${{ secrets.WIN10_X86_ISO_URL }}
