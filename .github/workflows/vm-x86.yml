@@ -9,12 +9,17 @@ on:
       plugins:
         type: string
         default: ''
+      run:
+        description: The run whose WinRust-x86 artifact is tested
+        type: string
+        required: true
     secrets:
       WIN10_X86_ISO_URL:
         required: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   vm:
@@ -36,6 +41,8 @@ jobs:
         with:
           name: WinRust-x86
           path: installer
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
       - name: Get the Windows ISO
         env:
           ISO_URL: ${{ secrets.WIN10_X86_ISO_URL }}

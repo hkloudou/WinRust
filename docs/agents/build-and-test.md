@@ -60,6 +60,8 @@ by one, install again, `rollback`, and compare registry, services, tasks, folder
 | x64 | a GitHub Windows runner, one session without restarts | `gh workflow run build.yml --ref <branch> -f install_x64=true` |
 | 32-bit | 32-bit Windows 10 in QEMU (`scripts/vm/run-vm.py`), restarts between the stages | `... -f install_x86_vm=true` |
 
+`-f from_run=<run id>` tests the installers of an earlier run started by hand instead of building again.
+
 The VM needs the repository secret `WIN10_X86_ISO_URL`, a direct link to a 32-bit Windows 10 ISO. The run's `report` artifact has
 `failures.txt`, `diff-*.txt` (`info` lines do not fail the test), `install.log` and screenshots. The VM has no network and no
 graphics card. `python3 scripts/vm/run-vm.py self-test` checks the VM script without Windows (`--accel tcg` outside Linux).

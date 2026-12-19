@@ -15,13 +15,22 @@ on:
         description: The same for the 32-bit build in a 32-bit Windows 10 VM (needs the secret WIN10_X86_ISO_URL)
         type: boolean
         default: false
+      from_run:
+        description: Test the installers of this earlier run (its number in the URL) instead of building
+        type: string
+        default: ''
       plugins:
         description: Plugins to test in the VM, separated by spaces (empty = all but debloat and purge)
         type: string
         default: ''
 
+permissions:
+  contents: read
+  actions: read # the installer of another run (from_run)
+
 jobs:
   build:
+    if: ${{ !inputs.from_run }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -54,7 +63,7 @@ jobs:
 
   # The runner is a fresh VM that GitHub deletes after the job, so the installer may change it.
   install-x64:
-    if: github.event_name == 'workflow_dispatch' && inputs.install_x64
+    if: ${{ !failure() && !cancelled() && inputs.install_x64 }}
     needs: build
     runs-on: windows-latest
     timeout-minutes: 60
@@ -64,15 +73,15 @@ jobs:
         with:
           name: WinRust-x64
           path: installer
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Install, uninstall, roll back
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\vm\guest.ps1 -Here -Installer installer\plugin-launcher.exe -Out out
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\vm\guest.ps1 -Here -Installer installer\plugin-launcher.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: install-x64-report
-          path: |
-            out
-            C:\wr\out
+          path: C:\wr\out
           if-no-files-found: ignore
 
   # the scripts of the 32-bit VM test, with a boot sector in place of Windows
@@ -100,8 +109,10 @@ jobs:
 
   install-x86-vm:
     needs: [build, iso, vm-scripts]
+    if: ${{ !failure() && !cancelled() && inputs.install_x86_vm }}
     uses: ./.github/workflows/vm-x86.yml
     with:
       plugins: ${{ inputs.plugins }}
+      run: ${{ inputs.from_run || github.run_id }}
     secrets:
       WIN10_X86_ISO_URL: ${{ secrets.WIN10_X86_ISO_URL }}

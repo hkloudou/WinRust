@@ -2,10 +2,11 @@
 # Windows is as it was. It changes the system it runs on, so it refuses to start anywhere but in the test VM or on a GitHub runner.
 #   guest.ps1 -Setup                                 first sign-in of the VM (autounattend.xml): copies itself to C:\wr, reboots
 #   guest.ps1                                        every later sign-in (task wr-vm-test): the next stage
-#   guest.ps1 -Here -Installer <exe> -Out <folder>   all stages in this session without reboots (GitHub's Windows runner)
+#   guest.ps1 -Here -Installer <exe>                 all stages in this session without reboots (GitHub's Windows runner)
+# The report is in C:\wr\out.
 # In the VM everything is reported over COM1, which run-vm.py reads: WR-LOG, WR-SHOT, WR-FILE .. WR-END, WR-DONE.
 # Windows PowerShell 5.1, ASCII only (no BOM).
-param([switch]$Setup, [switch]$Here, [string]$Installer, [string]$Out, [string]$Plugins)
+param([switch]$Setup, [switch]$Here, [string]$Installer, [string]$Plugins)
 $ErrorActionPreference = 'Stop'
 $wr = 'C:\wr'
 if ($Here) {
@@ -81,7 +82,7 @@ function Assert-Installed([string[]]$want, [string]$when) {
 # ---------- what Windows looks like ----------
 
 # Windows changes these itself between two sign-ins: they are reported, but do not fail the test.
-$driftService = '^(BITS|TrustedInstaller|wuauserv|UsoSvc|WaaSMedicSvc|DoSvc|MapsBroker|edgeupdate|edgeupdatem|MicrosoftEdgeElevationService|sppsvc|ClipSVC|AppXSvc|InstallService|wlidsvc|MDCoreSvc|WdNisSvc|WinDefend|Sense)$'
+$driftService = '^(BITS|TrustedInstaller|wuauserv|UsoSvc|WaaSMedicSvc|MapsBroker|edgeupdate|edgeupdatem|MicrosoftEdgeElevationService|sppsvc|ClipSVC|AppXSvc|InstallService|wlidsvc|MDCoreSvc|WdNisSvc|WinDefend|Sense)$'
 $driftTask = '^\\(Microsoft\\|OneDrive|MicrosoftEdge|User_Feed)'
 $driftWinlogon = '^(AutoLogonCount|AutoLogonSID|LastUsedUsername|LastLogOffEndTimePerfCounter|ShutdownFlags|DefaultUserName|DefaultPassword|AutoAdminLogon|EnableFirstLogonAnimation|FirstLogonAnimation|Background|PasswordExpiryWarning)$'
 
@@ -134,7 +135,8 @@ function Get-Snapshot([string]$name) {
         $o = $k.OpenSubKey($n)
         if ($o -and $null -ne $o.GetValue('Start') -and $null -ne $o.GetValue('ImagePath')) {
             $kind = if ($n -match $driftService) { 'info service' } else { 'service' }
-            $s["$kind $n"] = "start $($o.GetValue('Start')) delayed $($o.GetValue('DelayedAutostart'))"
+            $start = $o.GetValue('Start')
+            $s["$kind $n"] = "start $start" + $(if ($start -eq 2) { " delayed $([int]$o.GetValue('DelayedAutostart'))" }) # means nothing for the others
         }
         if ($o) { $o.Close() }
     }
@@ -164,6 +166,9 @@ function Compare-Snapshot([string]$name, [string]$what) {
     $a = [IO.File]::ReadAllLines("$wr\out\base.txt")
     $b = [IO.File]::ReadAllLines("$wr\out\$name.txt")
     $d = @(Compare-Object $a $b | Sort-Object InputObject | ForEach-Object { if ($_.SideIndicator -eq '=>') { "+ $($_.InputObject)" } else { "- $($_.InputObject)" } })
+    # An empty key left behind does nothing (its values and subkeys would have lines of their own), except a shell verb:
+    # `open` hides the machine's verb by being there. The rest is reported only.
+    $d = @($d | ForEach-Object { if ($_ -match '^\+ reg .* = key$' -and $_ -notmatch '\\(open|command) = key$') { $_ -replace '^\+ reg', '+ info empty reg' } else { $_ } })
     [IO.File]::WriteAllLines("$wr\out\diff-$name.txt", $d)
     $bad = @($d | Where-Object { $_ -notmatch '^[+-] info ' })
     foreach ($l in $d) { Say "  $l" }
@@ -327,8 +332,6 @@ if ($Setup) {
 }
 if ($Here) {
     for ($i = 0; $i -lt $stages.Count; $i++) { Invoke-Stage $i }
-    New-Item -ItemType Directory -Force $Out | Out-Null
-    Copy-Item "$wr\out\*" $Out -Force
     $v = Get-Verdict
     Write-Host "result: $v"
     exit [int]($v -ne 'pass')
